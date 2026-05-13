@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>探險地圖方向學習 (iPad 橫向版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f4ecd8;
+            background-image: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><path d="M10 10c-5 0-5 10 0 10" stroke="rgba(200,180,150,0.3)" fill="none" stroke-width="2"/></svg>');
+            /* 防止移動端過度滾動 */
+            overscroll-behavior-y: none; 
+        }
+        h1, h2, .treasure-font {
+            font-family: 'Ma Shan Zheng', cursive;
+        }
+        
+        .map-container {
+            position: relative;
+            background-color: #e8dbb8;
+            border: 6px solid #8b5a2b;
+            border-radius: 12px;
+            box-shadow: inset 0 0 20px rgba(139, 90, 43, 0.5), 0 8px 16px rgba(0,0,0,0.2);
+            width: 100%;
+            /* 保持 4:3 比例，最適合地圖展示 */
+            aspect-ratio: 4 / 3;
+            overflow: hidden;
+            touch-action: none; /* 關鍵：在地圖區域內禁止瀏覽器默認的滾動和縮放 */
+        }
+
+        .map-container::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-size: 10% 10%;
+            background-image: 
+                linear-gradient(to right, rgba(139, 90, 43, 0.1) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(139, 90, 43, 0.1) 1px, transparent 1px);
+            z-index: 0;
+        }
+
+        .location {
+            position: absolute;
+            width: 12%; /* 使用百分比確保響應式 */
+            height: 12%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .location:hover, .location:active {
+            transform: translate(-50%, -50%) scale(1.15);
+        }
+
+        .location-icon {
+            font-size: clamp(24px, 4vw, 40px);
+            filter: drop-shadow(2px 4px 4px rgba(0,0,0,0.3));
+            line-height: 1;
+        }
+
+        .location-name {
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 2px 6px;
+            border-radius: 8px;
+            border: 2px solid #8b5a2b;
+            font-weight: bold;
+            font-size: clamp(10px, 1.5vw, 16px);
+            margin-top: 4px;
+            white-space: nowrap;
+            color: #5c3a21;
+        }
+
+        /* 可拖曳的指北針 */
+        #compass {
+            position: absolute;
+            width: clamp(80px, 15vw, 120px);
+            height: clamp(80px, 15vw, 120px);
+            top: 5%;
+            left: 5%;
+            z-index: 100;
+            cursor: grab;
+            filter: drop-shadow(0 8px 12px rgba(0,0,0,0.3));
+        }
+
+        #compass:active {
+            cursor: grabbing;
+        }
+
+        .compass-rose {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); /* 彈性旋轉動畫 */
+        }
+
+        .dir-label {
+            position: absolute;
+            font-weight: bold;
+            font-size: clamp(12px, 2vw, 16px);
+            color: #fff;
+            background-color: rgba(0,0,0,0.5);
+            border-radius: 50%;
+            width: 1.5em;
+            height: 1.5em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .dir-n { top: 0%; left: 50%; transform: translate(-50%, -10%); background-color: #e11d48;}
+        .dir-s { bottom: 0%; left: 50%; transform: translate(-50%, 10%); background-color: #1976d2;}
+        .dir-e { right: 0%; top: 50%; transform: translate(10%, -50%); background-color: #388e3c;}
+        .dir-w { left: 0%; top: 50%; transform: translate(-10%, -50%); background-color: #fbc02d;}
+
+        .btn-custom {
+            background: linear-gradient(145deg, #c49a6c, #a87e50);
+            border: 2px solid #6b4423;
+            color: white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2), inset 0 2px 2px rgba(255,255,255,0.3);
+            transition: all 0.1s;
+        }
+        .btn-custom:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2), inset 0 2px 4px rgba(0,0,0,0.4);
+        }
+        .btn-custom.active-level {
+            border-color: #fff;
+            box-shadow: 0 0 10px #c49a6c, inset 0 2px 4px rgba(0,0,0,0.4);
+            transform: scale(1.05);
+        }
+
+        .answer-btn {
+            background: white;
+            border: 2px solid #8b5a2b;
+            color: #5c3a21;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .answer-btn:active {
+            transform: scale(0.95);
+            background: #fdf5e6;
+        }
+        /* 避免在觸控設備上 hover 卡住 */
+        @media (hover: hover) {
+            .answer-btn:hover {
+                background: #fdf5e6;
+                transform: scale(1.02);
+            }
+        }
+        .answer-btn.correct {
+            background-color: #4ade80 !important;
+            color: white;
+            border-color: #16a34a;
+        }
+        .answer-btn.wrong {
+            background-color: #f87171 !important;
+            color: white;
+            border-color: #dc2626;
+        }
+    </style>
+</head>
+<body class="p-2 md:p-6 lg:h-screen flex items-center justify-center">
+
+    <!-- 主容器：lg 螢幕以上橫向排列，以下直向排列 -->
+    <div class="w-full max-w-7xl bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border-4 border-[#8b5a2b] flex flex-col lg:flex-row overflow-hidden lg:h-[90vh] relative">
+        
+        <!-- 左側/上方：地圖區 -->
+        <div class="w-full lg:w-[60%] p-3 md:p-6 flex flex-col">
+            <header class="text-center mb-4 lg:mb-6">
+                <h1 class="text-2xl md:text-4xl text-[#5c3a21] treasure-font mb-1">🗺️ 方向大師 🧭</h1>
+                <p class="text-sm md:text-base text-gray-700 font-bold">拖動地圖上的指北針，找出正確的方向！</p>
+            </header>
+
+            <div id="map-area" class="map-container relative flex-grow">
+                <!-- 地點圖層 -->
+                <div id="locations-layer" class="absolute inset-0"></div>
+
+                <!-- 可拖曳的指北針 -->
+                <div id="compass">
+                    <div id="compass-rose" class="compass-rose">
+                        <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-md">
+                            <circle cx="50" cy="50" r="48" fill="#fdf5e6" stroke="#8b5a2b" stroke-width="4"/>
+                            <!-- 羅盤星 -->
+                            <path d="M50 15 L58 42 L85 50 L58 58 L50 85 L42 58 L15 50 L42 42 Z" fill="#c49a6c"/>
+                            <path d="M50 15 L50 50 L42 42 Z" fill="#a87e50"/>
+                            <path d="M85 50 L50 50 L58 42 Z" fill="#a87e50"/>
+                            <path d="M50 85 L50 50 L58 58 Z" fill="#a87e50"/>
+                            <path d="M15 50 L50 50 L42 58 Z" fill="#a87e50"/>
+                            <!-- 北向紅色指針 -->
+                            <path d="M50 15 L58 42 L42 42 Z" fill="#e11d48"/>
+                            <circle cx="50" cy="50" r="4" fill="#8b5a2b"/>
+                        </svg>
+                        <div class="dir-label dir-n">北</div>
+                        <div class="dir-label dir-s">南</div>
+                        <div class="dir-label dir-e">東</div>
+                        <div class="dir-label dir-w">西</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側/下方：控制與問答區 -->
+        <div class="w-full lg:w-[40%] bg-[#fdf5e6] p-4 md:p-6 lg:p-8 flex flex-col border-t-4 lg:border-t-0 lg:border-l-4 border-[#8b5a2b] overflow-y-auto">
+            
+            <!-- 難度選擇 -->
+            <div class="flex flex-row justify-center gap-2 md:gap-4 mb-6">
+                <button id="btn-level-1" class="btn-custom flex-1 py-2 md:py-3 rounded-xl font-bold text-sm md:text-lg active-level" onclick="startGame(1)">
+                    難度一<br><span class="text-xs md:text-sm font-normal">(北向朝上)</span>
+                </button>
+                <button id="btn-level-2" class="btn-custom flex-1 py-2 md:py-3 rounded-xl font-bold text-sm md:text-lg opacity-70" onclick="startGame(2)">
+                    難度二<br><span class="text-xs md:text-sm font-normal">(方向隨機旋轉)</span>
+                </button>
+            </div>
+
+            <!-- 問答區 -->
+            <div id="quiz-area" class="flex-grow flex flex-col hidden">
+                <div class="flex justify-between items-center mb-4 pb-2 border-b-2 border-[#d4b895]">
+                    <h3 class="text-lg md:text-xl font-bold text-[#8b5a2b]">第 <span id="q-current" class="text-2xl">1</span> / 5 題</h3>
+                    <div class="text-lg md:text-xl font-bold text-green-600">得分: <span id="score" class="text-2xl">0</span></div>
+                </div>
+                
+                <div class="bg-white p-4 md:p-6 rounded-xl border-2 border-[#d4b895] shadow-inner mb-6 flex-grow flex items-center justify-center">
+                    <div class="text-xl md:text-3xl font-bold text-center text-gray-800 leading-snug" id="question-text">
+                        準備好開始了嗎？
+                    </div>
+                </div>
+
+                <!-- 答案按鈕 -->
+                <div class="grid grid-cols-2 gap-3 md:gap-4 mb-4" id="options-container">
+                    <button class="answer-btn py-3 md:py-4 rounded-xl text-xl md:text-2xl" onclick="checkAnswer('東')">東</button>
+                    <button class="answer-btn py-3 md:py-4 rounded-xl text-xl md:text-2xl" onclick="checkAnswer('南')">南</button>
+                    <button class="answer-btn py-3 md:py-4 rounded-xl text-xl md:text-2xl" onclick="checkAnswer('西')">西</button>
+                    <button class="answer-btn py-3 md:py-4 rounded-xl text-xl md:text-2xl" onclick="checkAnswer('北')">北</button>
+                </div>
+
+                <!-- 結果反饋 -->
+                <div id="feedback-area" class="mt-2 text-center min-h-[6rem] flex flex-col justify-center hidden">
+                    <p id="feedback-text" class="text-xl md:text-2xl font-bold mb-2"></p>
+                    <button id="next-btn" class="btn-custom mx-auto px-8 py-2 rounded-full text-lg md:text-xl shadow-md w-full md:w-auto mt-2" onclick="nextQuestion()">下一題 ➔</button>
+                </div>
+            </div>
+
+            <!-- 結算畫面 -->
+            <div id="result-area" class="flex-grow flex flex-col items-center justify-center text-center hidden p-2">
+                <h2 class="text-3xl md:text-4xl treasure-font text-[#8b5a2b] mb-4">探險完成！</h2>
+                
+                <!-- 統計資訊 -->
+                <div class="bg-white/90 p-3 md:p-4 rounded-xl border-2 border-[#d4b895] shadow-md mb-4 flex gap-4 md:gap-8 w-full justify-center">
+                    <div>
+                        <p class="text-gray-500 text-xs md:text-sm">答對題數</p>
+                        <p class="text-xl md:text-2xl font-bold text-green-600"><span id="final-correct">0</span> / 5</p>
+                    </div>
+                    <div>
+                        <p class="text-gray-500 text-xs md:text-sm">總得分</p>
+                        <p class="text-xl md:text-2xl font-bold text-[#8b5a2b]"><span id="final-score">0</span></p>
+                    </div>
+                    <div>
+                        <p class="text-gray-500 text-xs md:text-sm">花費時間</p>
+                        <p class="text-xl md:text-2xl font-bold text-blue-600" id="final-time">00:00</p>
+                    </div>
+                </div>
+
+                <p id="result-message" class="text-base md:text-xl mb-4 font-bold text-gray-700 px-2"></p>
+
+                <!-- 名字輸入與儲存區 -->
+                <div id="save-score-area" class="w-full max-w-sm flex flex-col items-center gap-2 mb-4 bg-white/50 p-3 rounded-lg border-2 border-[#d4b895]">
+                    <input type="text" id="player-name" placeholder="請輸入你的名字" class="text-center text-xl font-bold border-b-2 border-[#8b5a2b] outline-none w-3/4 bg-transparent py-1 transition-colors">
+                    <button id="save-score-btn" class="bg-[#4ade80] text-white font-bold py-2 px-6 rounded-full shadow-md hover:bg-[#22c55e] active:scale-95 transition-all w-3/4" onclick="saveToLeaderboard()">記錄到英雄榜 📝</button>
+                    <p id="save-msg" class="text-sm text-green-600 hidden font-bold">已成功記錄！</p>
+                </div>
+
+                <!-- 證書區塊 -->
+                <div id="certificate-area" class="hidden w-full max-w-sm bg-[#fffaf0] border-8 border-double border-[#d4af37] p-4 md:p-6 rounded-lg shadow-lg mb-4 relative">
+                    <div class="absolute top-2 left-2 text-3xl opacity-30">🏆</div>
+                    <div class="absolute bottom-2 right-2 text-3xl opacity-30">🏅</div>
+                    <h3 class="text-2xl md:text-3xl treasure-font text-[#d4af37] mb-2 tracking-widest">方向大師證書</h3>
+                    <p class="text-gray-700 text-sm md:text-base mb-2">特此證明</p>
+                    <p id="cert-name" class="text-center text-xl md:text-2xl font-bold border-b-2 border-gray-400 w-3/4 mx-auto mb-2 text-[#8b5a2b] min-h-[2.5rem]"></p>
+                    <p class="text-gray-700 text-sm md:text-base mb-2">在小學二年級地圖方向挑戰中<br>獲得 <strong class="text-red-600 text-lg md:text-xl">滿分</strong> 佳績！</p>
+                    <p class="text-xs text-gray-500 mt-4" id="cert-date"></p>
+                </div>
+                
+                <div class="flex gap-2 w-full md:w-2/3 mt-auto">
+                    <button class="btn-custom flex-1 py-3 rounded-full text-lg shadow-lg" onclick="showLeaderboard()">英雄榜 🏆</button>
+                    <button class="btn-custom flex-1 py-3 rounded-full text-lg shadow-lg" onclick="resetGame()">再次探險 🔄</button>
+                </div>
+            </div>
+            
+            <!-- 初始提示畫面 -->
+            <div id="intro-area" class="flex-grow flex flex-col items-center justify-center text-center">
+                <div class="text-6xl mb-4">🧭</div>
+                <h3 class="text-2xl font-bold text-[#8b5a2b] mb-2">歡迎來到方向探險</h3>
+                <p class="text-gray-600 text-lg mb-6">請選擇上方的難度，點擊開始按鈕進行測驗。</p>
+                <button class="btn-custom px-8 py-3 rounded-full text-xl shadow-lg" onclick="showLeaderboard()">查看英雄榜 🏆</button>
+            </div>
+
+        </div>
+        
+        <!-- 排行榜彈窗 -->
+        <div id="leaderboard-modal" class="hidden absolute inset-0 bg-black/60 z-[200] flex items-center justify-center backdrop-blur-sm p-4">
+            <div class="bg-[#fdf5e6] w-full max-w-md rounded-xl border-4 border-[#8b5a2b] p-4 flex flex-col shadow-2xl max-h-[90%]">
+                <h2 class="text-3xl md:text-4xl treasure-font text-center text-[#8b5a2b] mb-4">🏆 探險英雄榜 🏆</h2>
+                <div class="overflow-y-auto flex-grow bg-white rounded-lg border-2 border-[#d4b895] p-2 min-h-[200px]">
+                    <table class="w-full text-center">
+                        <thead class="bg-[#f4ecd8] sticky top-0 shadow-sm">
+                            <tr class="text-[#5c3a21] font-bold text-sm md:text-base">
+                                <th class="py-2 w-1/4">排名</th>
+                                <th class="py-2 w-1/4">名字</th>
+                                <th class="py-2 w-1/4">分數</th>
+                                <th class="py-2 w-1/4">時間</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body" class="text-sm md:text-base text-gray-700">
+                            <!-- 動態生成 -->
+                        </tbody>
+                    </table>
+                    <div id="empty-leaderboard" class="text-center text-gray-500 py-8 hidden">
+                        目前還沒有記錄喔！快來挑戰吧！
+                    </div>
+                </div>
+                <button class="btn-custom mt-4 py-3 rounded-full text-xl font-bold" onclick="hideLeaderboard()">返回</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 坐標系統：百分比 (0-100%)
+        const locationsData = [
+            { id: 'meat', name: '凍肉店', x: 20, y: 20, icon: '🥩' },
+            { id: 'office', name: '辦公室', x: 50, y: 20, icon: '🏢' },
+            { id: 'mall', name: '商場', x: 80, y: 20, icon: '🛍️' },
+            { id: 'tutor', name: '補習社', x: 80, y: 50, icon: '📚' },
+            { id: 'pharmacy', name: '藥房', x: 20, y: 50, icon: '💊' },
+            { id: 'police', name: '警署', x: 50, y: 50, icon: '👮' },
+            { id: 'shoes', name: '鞋店', x: 20, y: 80, icon: '👞' },
+            { id: 'furniture', name: '家具店', x: 80, y: 80, icon: '🛋️' },
+            { id: 'bus', name: '巴士站', x: 50, y: 80, icon: '🚏' },
+            { id: 'post', name: '郵政局', x: 35, y: 65, icon: '📮' },
+            { id: 'candy', name: '糖果店', x: 65, y: 65, icon: '🍬' }
+        ];
+
+        let currentLevel = 1;
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let correctCount = 0; // 新增答對題數記錄
+        let startTime = null; // 新增計時器記錄
+        let currentTimeSeconds = 0; // 記錄本次花費總秒數
+        let leaderboardData = []; // 排行榜資料庫
+
+        // DOM Elements
+        const mapArea = document.getElementById('map-area');
+        const locationsLayer = document.getElementById('locations-layer');
+        const compass = document.getElementById('compass');
+        const compassRose = document.getElementById('compass-rose');
+        
+        const quizArea = document.getElementById('quiz-area');
+        const introArea = document.getElementById('intro-area');
+        const resultArea = document.getElementById('result-area');
+        
+        const questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('options-container');
+        const feedbackArea = document.getElementById('feedback-area');
+        const feedbackText = document.getElementById('feedback-text');
+        const nextBtn = document.getElementById('next-btn');
+        const scoreSpan = document.getElementById('score');
+        const qCurrentSpan = document.getElementById('q-current');
+        
+        const btnLevel1 = document.getElementById('btn-level-1');
+        const btnLevel2 = document.getElementById('btn-level-2');
+
+        // 初始化地圖標記
+        function initMap() {
+            locationsLayer.innerHTML = '';
+            locationsData.forEach(loc => {
+                const el = document.createElement('div');
+                el.className = 'location';
+                el.style.left = `${loc.x}%`;
+                el.style.top = `${loc.y}%`;
+                el.dataset.id = loc.id;
+                
+                el.innerHTML = `
+                    <div class="location-icon">${loc.icon}</div>
+                    <div class="location-name">${loc.name}</div>
+                `;
+                
+                // 點擊地點自動將指北針吸附過去
+                el.addEventListener('click', () => {
+                    const mapRect = mapArea.getBoundingClientRect();
+                    const locRect = el.getBoundingClientRect();
+                    const compassRect = compass.getBoundingClientRect();
+                    
+                    // 計算相對地圖的百分比位置或絕對像素
+                    let leftPx = (locRect.left - mapRect.left) + (locRect.width / 2) - (compassRect.width / 2);
+                    let topPx = (locRect.top - mapRect.top) + (locRect.height / 2) - (compassRect.height / 2);
+                    
+                    compass.style.left = `${leftPx}px`;
+                    compass.style.top = `${topPx}px`;
+                });
+
+                locationsLayer.appendChild(el);
+            });
+        }
+
+        // --- 拖曳邏輯 (支持滑鼠與 iPad/iPhone 觸控) ---
+        let isDragging = false;
+        let startX, startY, startLeft, startTop;
+
+        compass.addEventListener("touchstart", dragStart, {passive: false});
+        compass.addEventListener("touchend", dragEnd, {passive: false});
+        compass.addEventListener("touchmove", drag, {passive: false});
+
+        compass.addEventListener("mousedown", dragStart);
+        document.addEventListener("mouseup", dragEnd);
+        document.addEventListener("mousemove", drag);
+
+        function dragStart(e) {
+            if (e.target.closest('#compass')) {
+                isDragging = true;
+                // 獲取當前指北針相對於 mapArea 的左上角坐標
+                startLeft = compass.offsetLeft;
+                startTop = compass.offsetTop;
+                
+                if (e.type === "touchstart") {
+                    startX = e.touches[0].clientX;
+                    startY = e.touches[0].clientY;
+                } else {
+                    startX = e.clientX;
+                    startY = e.clientY;
+                }
+            }
+        }
+
+        function dragEnd() {
+            isDragging = false;
+        }
+
+        function drag(e) {
+            if (isDragging) {
+                e.preventDefault(); // 防止螢幕滾動
+                
+                let clientX, clientY;
+                if (e.type === "touchmove") {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                } else {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                }
+
+                let dx = clientX - startX;
+                let dy = clientY - startY;
+
+                let newLeft = startLeft + dx;
+                let newTop = startTop + dy;
+
+                // 邊界限制 (防止指北針被拖出地圖)
+                const maxLeft = mapArea.clientWidth - compass.clientWidth;
+                const maxTop = mapArea.clientHeight - compass.clientHeight;
+
+                newLeft = Math.max(0, Math.min(newLeft, maxLeft));
+                newTop = Math.max(0, Math.min(newTop, maxTop));
+
+                compass.style.left = `${newLeft}px`;
+                compass.style.top = `${newTop}px`;
+            }
+        }
+
+        // --- 題目生成邏輯 ---
+        function getDirection(from, to) {
+            const dx = to.x - from.x;
+            const dy = to.y - from.y;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                return dx > 0 ? '東' : '西';
+            } else {
+                return dy > 0 ? '南' : '北';
+            }
+        }
+
+        function adjustDirectionForRotation(dir, angle) {
+            const dirs = ['北', '東', '南', '西'];
+            let idx = dirs.indexOf(dir);
+            // 角度轉為索引偏移 (90度=1, 180度=2, 270度=3)
+            let shift = angle / 90;
+            let newIdx = (idx - shift + 4) % 4; 
+            return dirs[newIdx];
+        }
+
+        function generateQuestions(level) {
+            let generated = [];
+            const validPairs = [];
+            
+            // 找出直線對應的地點
+            for (let i = 0; i < locationsData.length; i++) {
+                for (let j = 0; j < locationsData.length; j++) {
+                    if (i === j) continue;
+                    const from = locationsData[i];
+                    const to = locationsData[j];
+                    if (Math.abs(from.x - to.x) < 5 || Math.abs(from.y - to.y) < 5) {
+                        validPairs.push({from, to});
+                    }
+                }
+            }
+
+            // 隨機洗牌
+            validPairs.sort(() => Math.random() - 0.5);
+
+            for (let pair of validPairs) {
+                if (generated.length >= 5) break;
+
+                const baseDir = getDirection(pair.from, pair.to);
+                
+                // 難度二：每一題獨立生成一個隨機旋轉角度
+                let qRotation = 0;
+                if (level === 2) {
+                    const angles = [90, 180, 270];
+                    qRotation = angles[Math.floor(Math.random() * angles.length)];
+                }
+
+                const finalDir = adjustDirectionForRotation(baseDir, qRotation);
+
+                // 檢查重複 (起點終點不可相同)
+                const isDuplicate = generated.some(q => q.from.id === pair.from.id && q.to.id === pair.to.id);
+                
+                if (!isDuplicate) {
+                    generated.push({
+                        from: pair.from,
+                        to: pair.to,
+                        answer: finalDir,
+                        rotation: qRotation,
+                        text: `爸爸從「<span class="text-[#1976d2]">${pair.from.name}</span>」向 ＿＿＿＿ 方走，會到達「<span class="text-[#388e3c]">${pair.to.name}</span>」。`
+                    });
+                }
+            }
+            return generated;
+        }
+
+        // --- 遊戲流程 ---
+        function startGame(level) {
+            currentLevel = level;
+            score = 0;
+            correctCount = 0;
+            currentQuestionIndex = 0;
+            startTime = Date.now(); // 遊戲開始時記錄時間
+            scoreSpan.innerText = score;
+            
+            // UI 切換
+            btnLevel1.classList.remove('active-level', 'opacity-70');
+            btnLevel2.classList.remove('active-level', 'opacity-70');
+            if(level === 1) {
+                btnLevel1.classList.add('active-level');
+                btnLevel2.classList.add('opacity-70');
+            } else {
+                btnLevel2.classList.add('active-level');
+                btnLevel1.classList.add('opacity-70');
+            }
+
+            introArea.classList.add('hidden');
+            resultArea.classList.add('hidden');
+            quizArea.classList.remove('hidden');
+
+            initMap();
+            questions = generateQuestions(level);
+            displayQuestion();
+        }
+
+        function displayQuestion() {
+            const q = questions[currentQuestionIndex];
+            qCurrentSpan.innerText = currentQuestionIndex + 1;
+            questionText.innerHTML = q.text.replace('＿＿＿＿', '<span class="text-[#d32f2f] border-b-4 border-dashed border-[#d32f2f] px-4 mx-2 inline-block min-w-[3em]">&nbsp;?&nbsp;</span>');
+            
+            // 重置指北針位置到預設角落 (5%, 5%) 以防迷失
+            compass.style.left = '5%';
+            compass.style.top = '5%';
+
+            // 應用這題專屬的指北針旋轉
+            compassRose.style.transform = `rotate(${q.rotation}deg)`;
+            
+            // 添加小動畫提醒指北針已改變
+            compassRose.animate([
+                { transform: `rotate(${q.rotation - 10}deg)` },
+                { transform: `rotate(${q.rotation + 10}deg)` },
+                { transform: `rotate(${q.rotation}deg)` }
+            ], { duration: 400, easing: 'ease-in-out' });
+
+            // 重置按鈕
+            const btns = optionsContainer.querySelectorAll('button');
+            btns.forEach(btn => {
+                btn.className = 'answer-btn py-3 md:py-4 rounded-xl text-xl md:text-2xl shadow-sm';
+                btn.disabled = false;
+            });
+            
+            optionsContainer.classList.remove('hidden');
+            feedbackArea.classList.add('hidden');
+            nextBtn.classList.add('hidden');
+        }
+
+        function checkAnswer(selectedDir) {
+            const q = questions[currentQuestionIndex];
+            const isCorrect = selectedDir === q.answer;
+            
+            const btns = optionsContainer.querySelectorAll('button');
+            btns.forEach(btn => {
+                btn.disabled = true;
+                if (btn.innerText === q.answer) {
+                    btn.classList.add('correct');
+                } else if (btn.innerText === selectedDir && !isCorrect) {
+                    btn.classList.add('wrong');
+                } else {
+                    btn.classList.add('opacity-50');
+                }
+            });
+
+            feedbackArea.classList.remove('hidden');
+            nextBtn.classList.remove('hidden');
+            
+            if (isCorrect) {
+                correctCount++;
+                score += 20; // 答對加 20 分
+                scoreSpan.innerText = score;
+                feedbackText.innerHTML = '🎉 答對了！加 20 分！太棒了！';
+                feedbackText.className = 'text-xl md:text-2xl font-bold mb-2 text-green-600';
+            } else {
+                // 答錯零分，並提供詳細解釋
+                feedbackText.innerHTML = `❌ 不對喔！沒有加分。<br><span class="text-base md:text-lg text-gray-700 font-normal mt-2 block">解釋：把指北針放在「${q.from.name}」，看著紅色的「北」，「${q.to.name}」在它的<b>${q.answer}</b>方。</span>`;
+                feedbackText.className = 'text-xl md:text-2xl font-bold mb-2 text-red-600';
+                
+                // 動態提示起點
+                const fromEl = Array.from(locationsLayer.children).find(el => el.dataset.id === q.from.id);
+                if(fromEl) {
+                    fromEl.animate([
+                        { transform: 'translate(-50%, -50%) scale(1)' },
+                        { transform: 'translate(-50%, -50%) scale(1.3)' },
+                        { transform: 'translate(-50%, -50%) scale(1)' }
+                    ], { duration: 500, iterations: 3 });
+                }
+            }
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < questions.length) {
+                displayQuestion();
+            } else {
+                showResult();
+            }
+        }
+
+        function showResult() {
+            quizArea.classList.add('hidden');
+            resultArea.classList.remove('hidden');
+            
+            // 計算花費時間
+            const endTime = Date.now();
+            currentTimeSeconds = Math.floor((endTime - startTime) / 1000);
+            const minutes = Math.floor(currentTimeSeconds / 60).toString().padStart(2, '0');
+            const seconds = (currentTimeSeconds % 60).toString().padStart(2, '0');
+            
+            // 更新統計資訊
+            document.getElementById('final-correct').innerText = correctCount;
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-time').innerText = `${minutes}:${seconds}`;
+            
+            const msg = document.getElementById('result-message');
+            const certArea = document.getElementById('certificate-area');
+            const certDate = document.getElementById('cert-date');
+            
+            const saveBtn = document.getElementById('save-score-btn');
+            const saveMsg = document.getElementById('save-msg');
+            const playerNameInput = document.getElementById('player-name');
+            const certName = document.getElementById('cert-name');
+            
+            certArea.classList.add('hidden'); // 重置時先隱藏證書
+            saveBtn.classList.remove('hidden'); // 顯示儲存按鈕
+            saveMsg.classList.add('hidden'); // 隱藏已儲存提示
+            playerNameInput.value = ''; // 清空名字輸入框
+            certName.innerText = ''; // 清空證書名字
+            
+            // 讓證書上的名字即時跟隨輸入框改變
+            playerNameInput.oninput = function() {
+                certName.innerText = this.value;
+            };
+            
+            if (correctCount === 5) {
+                msg.innerText = '🏆 完美！你是真正的方向大師！請領取你的專屬證書。';
+                certArea.classList.remove('hidden');
+                
+                // 設定證書頒發日期為今天
+                const today = new Date();
+                certDate.innerText = `頒發日期：${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`;
+            } else if (correctCount >= 3) {
+                msg.innerText = '🌟 做得好！你已經掌握了基本的方向感！';
+            } else {
+                msg.innerText = '💪 繼續努力！看清楚解釋，多運用指北針試試看！';
+            }
+        }
+
+        function resetGame() {
+            btnLevel1.classList.remove('active-level', 'opacity-70');
+            btnLevel2.classList.remove('active-level', 'opacity-70');
+            resultArea.classList.add('hidden');
+            introArea.classList.remove('hidden');
+            
+            compassRose.style.transform = `rotate(0deg)`;
+            compass.style.left = '5%';
+            compass.style.top = '5%';
+        }
+
+        // --- 排行榜邏輯 ---
+        function saveToLeaderboard() {
+            const nameInput = document.getElementById('player-name');
+            const name = nameInput.value.trim();
+            
+            // 檢查名字是否為空
+            if (!name) {
+                const prevPlaceholder = nameInput.placeholder;
+                nameInput.placeholder = "⚠️ 名字不能空白喔！";
+                nameInput.classList.add('border-red-500', 'bg-red-100');
+                setTimeout(() => {
+                    nameInput.placeholder = prevPlaceholder;
+                    nameInput.classList.remove('border-red-500', 'bg-red-100');
+                }, 1500);
+                return;
+            }
+
+            // 將成績加入資料庫
+            leaderboardData.push({
+                name: name,
+                score: score,
+                time: currentTimeSeconds
+            });
+
+            // 排序演算法：先比分數 (降冪)，分數相同再比時間 (升冪)
+            leaderboardData.sort((a, b) => {
+                if (b.score !== a.score) {
+                    return b.score - a.score; 
+                }
+                return a.time - b.time; 
+            });
+
+            // 更新 UI，防重複提交
+            document.getElementById('save-score-btn').classList.add('hidden');
+            document.getElementById('save-msg').classList.remove('hidden');
+        }
+
+        // 時間格式化小工具
+        function formatTimeShort(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        // 顯示英雄榜
+        function showLeaderboard() {
+            const modal = document.getElementById('leaderboard-modal');
+            const tbody = document.getElementById('leaderboard-body');
+            const emptyMsg = document.getElementById('empty-leaderboard');
+            
+            tbody.innerHTML = ''; // 清除舊清單
+            
+            if (leaderboardData.length === 0) {
+                emptyMsg.classList.remove('hidden');
+            } else {
+                emptyMsg.classList.add('hidden');
+                // 動態生成排名資料
+                leaderboardData.forEach((entry, index) => {
+                    let rankIcon = index + 1;
+                    if (index === 0) rankIcon = '🥇';
+                    else if (index === 1) rankIcon = '🥈';
+                    else if (index === 2) rankIcon = '🥉';
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'border-b border-gray-200 hover:bg-[#fdf5e6] transition-colors';
+                    tr.innerHTML = `
+                        <td class="py-3 font-bold text-lg">${rankIcon}</td>
+                        <td class="py-3 font-bold">${entry.name}</td>
+                        <td class="py-3 text-green-600 font-bold">${entry.score}</td>
+                        <td class="py-3 text-blue-600">${formatTimeShort(entry.time)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+            
+            modal.classList.remove('hidden');
+        }
+
+        // 關閉英雄榜
+        function hideLeaderboard() {
+            document.getElementById('leaderboard-modal').classList.add('hidden');
+        }
+
+        // 初始化佈景
+        initMap();
+    </script>
+</body>
+</html>
