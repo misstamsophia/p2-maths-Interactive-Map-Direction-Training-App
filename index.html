@@ -78,7 +78,6 @@
             color: #5c3a21;
         }
 
-        /* 可拖曳的指北針 */
         #compass {
             position: absolute;
             width: clamp(80px, 15vw, 120px);
@@ -175,14 +174,14 @@
         <div class="w-full lg:w-[60%] p-3 md:p-6 flex flex-col">
             <header class="text-center mb-4 lg:mb-6">
                 <h1 class="text-2xl md:text-4xl text-[#5c3a21] treasure-font mb-1">🗺️ 方向大師 🧭</h1>
-                <p class="text-sm md:text-base text-gray-700 font-bold">拖動地圖上的指北針，找出正確的方向！</p>
+                <p class="text-sm md:text-base text-gray-700 font-bold">拖動地圖上的方向座標，找出正確的方向！</p>
             </header>
 
             <div id="map-area" class="map-container relative flex-grow">
                 <!-- 地點圖層 -->
                 <div id="locations-layer" class="absolute inset-0"></div>
 
-                <!-- 可拖曳的指北針 -->
+                <!-- 可拖曳的方向座標 -->
                 <div id="compass">
                     <div id="compass-rose" class="compass-rose">
                         <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-md">
@@ -212,7 +211,7 @@
             <!-- 難度選擇 -->
             <div class="flex flex-row justify-center gap-2 md:gap-4 mb-6">
                 <button id="btn-level-1" class="btn-custom flex-1 py-2 md:py-3 rounded-xl font-bold text-sm md:text-lg active-level" onclick="startGame(1)">
-                    難度一<br><span class="text-xs md:text-sm font-normal">(北向朝上)</span>
+                    難度一<br><span class="text-xs md:text-sm font-normal">(北方朝上)</span>
                 </button>
                 <button id="btn-level-2" class="btn-custom flex-1 py-2 md:py-3 rounded-xl font-bold text-sm md:text-lg opacity-70" onclick="startGame(2)">
                     難度二<br><span class="text-xs md:text-sm font-normal">(方向隨機旋轉)</span>
@@ -350,10 +349,10 @@
         let questions = [];
         let currentQuestionIndex = 0;
         let score = 0;
-        let correctCount = 0; // 新增答對題數記錄
-        let startTime = null; // 新增計時器記錄
+        let correctCount = 0; // 記錄答對題數
+        let startTime = null; // 記錄開始時間
         let currentTimeSeconds = 0; // 記錄本次花費總秒數
-        let leaderboardData = []; // 排行榜資料庫
+        let leaderboardData = []; // 英雄榜資料庫
 
         // DOM Elements
         const mapArea = document.getElementById('map-area');
@@ -376,7 +375,6 @@
         const btnLevel1 = document.getElementById('btn-level-1');
         const btnLevel2 = document.getElementById('btn-level-2');
 
-        // 初始化地圖標記
         function initMap() {
             locationsLayer.innerHTML = '';
             locationsData.forEach(loc => {
@@ -391,13 +389,13 @@
                     <div class="location-name">${loc.name}</div>
                 `;
                 
-                // 點擊地點自動將指北針吸附過去
+                // 點擊地點自動將方向座標吸附過去
                 el.addEventListener('click', () => {
                     const mapRect = mapArea.getBoundingClientRect();
                     const locRect = el.getBoundingClientRect();
                     const compassRect = compass.getBoundingClientRect();
                     
-                    // 計算相對地圖的百分比位置或絕對像素
+                    // 計算相對地圖的位置
                     let leftPx = (locRect.left - mapRect.left) + (locRect.width / 2) - (compassRect.width / 2);
                     let topPx = (locRect.top - mapRect.top) + (locRect.height / 2) - (compassRect.height / 2);
                     
@@ -409,7 +407,6 @@
             });
         }
 
-        // --- 拖曳邏輯 (支持滑鼠與 iPad/iPhone 觸控) ---
         let isDragging = false;
         let startX, startY, startLeft, startTop;
 
@@ -424,7 +421,7 @@
         function dragStart(e) {
             if (e.target.closest('#compass')) {
                 isDragging = true;
-                // 獲取當前指北針相對於 mapArea 的左上角坐標
+                // 獲取當前方向座標相對於 mapArea 的左上角坐標
                 startLeft = compass.offsetLeft;
                 startTop = compass.offsetTop;
                 
@@ -461,7 +458,7 @@
                 let newLeft = startLeft + dx;
                 let newTop = startTop + dy;
 
-                // 邊界限制 (防止指北針被拖出地圖)
+                // 邊界限制 (防止被拖出地圖)
                 const maxLeft = mapArea.clientWidth - compass.clientWidth;
                 const maxTop = mapArea.clientHeight - compass.clientHeight;
 
@@ -473,7 +470,6 @@
             }
         }
 
-        // --- 題目生成邏輯 ---
         function getDirection(from, to) {
             const dx = to.x - from.x;
             const dy = to.y - from.y;
@@ -542,7 +538,6 @@
             return generated;
         }
 
-        // --- 遊戲流程 ---
         function startGame(level) {
             currentLevel = level;
             score = 0;
@@ -576,14 +571,14 @@
             qCurrentSpan.innerText = currentQuestionIndex + 1;
             questionText.innerHTML = q.text.replace('＿＿＿＿', '<span class="text-[#d32f2f] border-b-4 border-dashed border-[#d32f2f] px-4 mx-2 inline-block min-w-[3em]">&nbsp;?&nbsp;</span>');
             
-            // 重置指北針位置到預設角落 (5%, 5%) 以防迷失
+            // 重置方向座標位置到預設角落 (5%, 5%)
             compass.style.left = '5%';
             compass.style.top = '5%';
 
-            // 應用這題專屬的指北針旋轉
+            // 應用這題專屬的旋轉
             compassRose.style.transform = `rotate(${q.rotation}deg)`;
             
-            // 添加小動畫提醒指北針已改變
+            // 添加小動畫提醒座標已改變
             compassRose.animate([
                 { transform: `rotate(${q.rotation - 10}deg)` },
                 { transform: `rotate(${q.rotation + 10}deg)` },
@@ -629,7 +624,7 @@
                 feedbackText.className = 'text-xl md:text-2xl font-bold mb-2 text-green-600';
             } else {
                 // 答錯零分，並提供詳細解釋
-                feedbackText.innerHTML = `❌ 不對喔！沒有加分。<br><span class="text-base md:text-lg text-gray-700 font-normal mt-2 block">解釋：把指北針放在「${q.from.name}」，看著紅色的「北」，「${q.to.name}」在它的<b>${q.answer}</b>方。</span>`;
+                feedbackText.innerHTML = `❌ 不對喔！沒有加分。<br><span class="text-base md:text-lg text-gray-700 font-normal mt-2 block">解釋：把方向座標放在「${q.from.name}」，看著紅色的「北」，「${q.to.name}」在它的<b>${q.answer}</b>方。</span>`;
                 feedbackText.className = 'text-xl md:text-2xl font-bold mb-2 text-red-600';
                 
                 // 動態提示起點
@@ -698,7 +693,7 @@
             } else if (correctCount >= 3) {
                 msg.innerText = '🌟 做得好！你已經掌握了基本的方向感！';
             } else {
-                msg.innerText = '💪 繼續努力！看清楚解釋，多運用指北針試試看！';
+                msg.innerText = '💪 繼續努力！看清楚解釋，多運用方向座標試試看！';
             }
         }
 
@@ -740,9 +735,9 @@
             // 排序演算法：先比分數 (降冪)，分數相同再比時間 (升冪)
             leaderboardData.sort((a, b) => {
                 if (b.score !== a.score) {
-                    return b.score - a.score; 
+                    return b.score - a.score; // 分數高者優先
                 }
-                return a.time - b.time; 
+                return a.time - b.time; // 時間少者優先
             });
 
             // 更新 UI，防重複提交
